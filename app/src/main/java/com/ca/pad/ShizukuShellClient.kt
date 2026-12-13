@@ -31,7 +31,6 @@ object ShizukuShellClient {
             ComponentName(context.packageName, ShellUserService::class.java.name)
         ).daemon(false)
             .processNameSuffix("controller")
-            .debuggable(BuildConfig.DEBUG)
             .version(1)
         binding = true
         try {
