@@ -3,11 +3,9 @@ package com.ca.pad
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.input.InputManager
 import android.hardware.usb.UsbManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -16,12 +14,10 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.*
 import android.widget.*
-import rikka.shizuku.Shizuku
 
 class MainActivity : Activity(), InputManager.InputDeviceListener {
     private lateinit var pad: PadView
     private lateinit var status: TextView
-    private lateinit var shizukuStatus: TextView
     private lateinit var log: TextView
     private lateinit var profile: Button
     private lateinit var input: InputManager
@@ -29,20 +25,6 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     private var last = 0
     private var samples = 0L
     private var total = 0L
-    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-        if (requestCode == SHIZUKU_REQUEST_CODE) {
-            Toast.makeText(
-                this,
-                if (grantResult == PackageManager.PERMISSION_GRANTED) "Shizuku autorizado" else "Permissão do Shizuku negada",
-                Toast.LENGTH_SHORT
-            ).show()
-            refreshShizuku()
-        }
-    }
-
-    companion object {
-        private const val SHIZUKU_REQUEST_CODE = 7201
-    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -55,8 +37,6 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         }
         text(24f, Color.rgb(0, 220, 240)).text = "Controller Adjuster"
         status = text(15f, Color.WHITE)
-        shizukuStatus = text(14f, Color.LTGRAY)
-        button("Configurar Shizuku (teclas globais)") { configureShizuku() }
         profile = button("") { profiles() }
         pad = PadView(this) { edit(it) }
         root.addView(pad)
@@ -66,13 +46,13 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         button("Analógico esquerdo") { stickMenu(0) }
         button("Analógico direito") { stickMenu(1) }
         button("Ativar toque global (Acessibilidade)") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("Analógico para WASD") { startActivity(Intent(this, WasdActivity::class.java)) }
         button("Restaurar este perfil") { confirm("Restaurar os padrões de ${Cfg.name}?") { Cfg.reset(); refresh() } }
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(10, 14, 20)); addView(root) })
         if (Build.VERSION.SDK_INT >= 30) window.decorView.post {
             window.decorView.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK)
         }
         refresh()
-        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
     }
     override fun onResume() {
         super.onResume(); Cfg.foreground = true
@@ -81,10 +61,6 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
     override fun onPause() {
         super.onPause(); Cfg.foreground = false
         input.unregisterInputDeviceListener(this); release()
-    }
-    override fun onDestroy() {
-        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
-        super.onDestroy()
     }
     override fun onInputDeviceAdded(id: Int) = refresh()
     override fun onInputDeviceChanged(id: Int) = refresh()
@@ -103,41 +79,6 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
             "● Conectado: ${d.name} · $type · $link"
         }
         profile.text = "Perfil: ${Cfg.name}"
-        refreshShizuku()
-    }
-
-    private fun configureShizuku() {
-        if (!Shizuku.pingBinder()) {
-            Toast.makeText(this, "Instale e inicie o Shizuku; abrindo a página oficial", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
-            return
-        }
-        if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Shizuku autorizado para remapear botões globalmente", Toast.LENGTH_LONG).show()
-        } else {
-            Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
-        }
-        refreshShizuku()
-    }
-
-    private fun refreshShizuku() {
-        if (!::shizukuStatus.isInitialized) return
-        shizukuStatus.text = when {
-            !Shizuku.pingBinder() -> "Shizuku: não iniciado (toques globais ainda podem usar Acessibilidade)"
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> {
-                if (Shizuku.getVersion() < 10) {
-                    "Shizuku: atualize para a versão 10 ou mais recente"
-                } else {
-                    ShizukuShellClient.bind(this)
-                    if (ShizukuShellClient.isConnected()) {
-                        "Shizuku: autorizado · remapeamento global envia um toque de tecla"
-                    } else {
-                        "Shizuku: autorizado · iniciando serviço de remapeamento"
-                    }
-                }
-            }
-            else -> "Shizuku: conectado · toque em Configurar para autorizar"
-        }
     }
 
     private fun press(code: Int, down: Boolean, time: Long) {
