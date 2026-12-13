@@ -124,8 +124,18 @@ class MainActivity : Activity(), InputManager.InputDeviceListener {
         if (!::shizukuStatus.isInitialized) return
         shizukuStatus.text = when {
             !Shizuku.pingBinder() -> "Shizuku: não iniciado (toques globais ainda podem usar Acessibilidade)"
-            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED ->
-                "Shizuku: autorizado · remapeamento global de botão envia um toque de tecla"
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> {
+                if (Shizuku.getVersion() < 10) {
+                    "Shizuku: atualize para a versão 10 ou mais recente"
+                } else {
+                    ShizukuShellClient.bind(this)
+                    if (ShizukuShellClient.isConnected()) {
+                        "Shizuku: autorizado · remapeamento global envia um toque de tecla"
+                    } else {
+                        "Shizuku: autorizado · iniciando serviço de remapeamento"
+                    }
+                }
+            }
             else -> "Shizuku: conectado · toque em Configurar para autorizar"
         }
     }

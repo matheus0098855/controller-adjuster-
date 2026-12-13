@@ -3,7 +3,7 @@ package com.ca.pad
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
-import android.hardware.input.InputDevice
+import android.view.InputDevice
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -11,7 +11,6 @@ import android.view.accessibility.AccessibilityEvent
 import android.util.Log
 import android.widget.Toast
 import rikka.shizuku.Shizuku
-import java.io.IOException
 import java.util.concurrent.Executors
 
 /** Applies configured button-to-touch and Shizuku-backed button-to-key actions outside this app. */
@@ -58,14 +57,12 @@ class RemapService : AccessibilityService() {
                 check(Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     "Autorize o Controller Adjuster no Shizuku."
                 }
-                val process = Shizuku.newProcess(arrayOf("input", "keyevent", keyCode.toString()), null, null)
-                val error = process.errorStream.bufferedReader().use { it.readText() }
-                val exitCode = process.waitFor()
-                check(exitCode == 0) { error.ifBlank { "O Android recusou a tecla remapeada." } }
-            } catch (e: IOException) {
-                reportInjectionFailure(e)
+                ShizukuShellClient.bind(this)
+                ShizukuShellClient.tapKey(keyCode)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
+                reportInjectionFailure(e)
+            } catch (e: android.os.RemoteException) {
                 reportInjectionFailure(e)
             } catch (e: RuntimeException) {
                 reportInjectionFailure(e)
@@ -75,7 +72,8 @@ class RemapService : AccessibilityService() {
 
     private fun hasShizukuPermission(): Boolean =
         Shizuku.pingBinder() &&
-            Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED
+            Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            ShizukuShellClient.isConnected()
 
     private fun reportInjectionFailure(error: Exception) {
         Log.e("ControllerAdjuster", "Falha ao enviar tecla remapeada via Shizuku", error)
